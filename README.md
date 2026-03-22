@@ -1,38 +1,36 @@
 <p align="center">
-  <img src="icon.svg" alt="Hello World Logo" width="21%">
+  <img src="icon.svg" alt="Reticulum Logo" width="21%">
 </p>
 
-# Hello World on StartOS
+# Reticulum on StartOS
 
-> **Upstream repo:** <https://github.com/Start9Labs/hello-world>
+> **Upstream repo:** <https://github.com/markqvist/Reticulum>
 
-A minimal reference service for StartOS. It displays a simple web page — nothing more. Use [this repository](https://github.com/Start9Labs/hello-world-startos) as a template when packaging a new service for StartOS.
+Reticulum is the cryptography-based networking stack for building local and wide-area networks with readily available hardware. It is self-configuring, encrypted, and resilient — working even with very high latency and extremely low bandwidth links.
 
-## Getting Started
-
-To learn how to use this template to create your own StartOS service package, see the [Packaging Guide](https://docs.start9.com/packaging).
+This package runs `rnsd` as a shared instance on your StartOS node, providing Reticulum connectivity to other applications and enabling peer-to-peer connectivity with other Reticulum nodes over TCP.
 
 ---
 
 ## Container Runtime
 
-| Property      | Value                                  |
-| ------------- | -------------------------------------- |
-| Image         | `ghcr.io/start9labs/hello-world` |
-| Architectures | x86_64, aarch64, riscv64               |
-| Entrypoint    | `hello-world`                          |
+| Property      | Value                     |
+| ------------- | ------------------------- |
+| Image         | Built from local Dockerfile (Python 3.11 + `rns`) |
+| Architectures | x86_64, aarch64           |
+| Entrypoint    | `/usr/local/bin/entrypoint.sh` |
 
 ## Volumes
 
-| Volume | Mount Point | Purpose         |
-| ------ | ----------- | --------------- |
-| `main` | `/data`     | Persistent data |
+| Volume | Mount Point | Purpose                              |
+| ------ | ----------- | ------------------------------------ |
+| `main` | `/data`     | Reticulum config and persistent data |
 
 ## Network Interfaces
 
-| Interface | Port | Protocol | Purpose              |
-| --------- | ---- | -------- | -------------------- |
-| Web UI    | 80   | HTTP     | Hello World web page |
+| Interface     | Port | Protocol | Purpose                                   |
+| ------------- | ---- | -------- | ----------------------------------------- |
+| TCP Interface | 4242 | TCP      | Peer connectivity with other RNS nodes    |
 
 ## Actions
 
@@ -44,13 +42,13 @@ None.
 
 ## Backups
 
-The `main` volume is backed up.
+The `main` volume is backed up (includes Reticulum identity and config).
 
 ## Health Checks
 
-| Check         | Method              | Messages                            |
-| ------------- | ------------------- | ----------------------------------- |
-| Web Interface | Port listening (80) | Ready: "The web interface is ready" |
+| Check            | Method               | Messages                                       |
+| ---------------- | -------------------- | ---------------------------------------------- |
+| Reticulum Network | Port listening (4242) | Ready: "Reticulum is running and accepting connections" |
 
 ---
 
@@ -63,17 +61,17 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions and development wo
 ## Quick Reference for AI Consumers
 
 ```yaml
-package_id: hello-world
-image: ghcr.io/start9labs/hello-world
-architectures: [x86_64, aarch64, riscv64]
+package_id: reticulum
+image: built_from_dockerfile
+architectures: [x86_64, aarch64]
 volumes:
   main: /data
 ports:
-  ui: 80
+  peer: 4242
 dependencies: none
 actions: []
 health_checks:
-  - port_listening: 80
+  - port_listening: 4242
 backup_volumes:
   - main
 ```

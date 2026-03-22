@@ -1,17 +1,22 @@
 import { i18n } from './i18n'
 import { sdk } from './sdk'
-import { uiPort } from './utils'
+import { tcpPort } from './utils'
 
 export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
-  const uiMulti = sdk.MultiHost.of(effects, 'ui-multi')
-  const uiMultiOrigin = await uiMulti.bindPort(uiPort, {
-    protocol: 'http',
+  const peerMulti = sdk.MultiHost.of(effects, 'peer-multi')
+  const peerMultiOrigin = await peerMulti.bindPort(tcpPort, {
+    protocol: null,
+    preferredExternalPort: tcpPort,
+    addSsl: null,
+    secure: { ssl: false },
   })
-  const ui = sdk.createInterface(effects, {
-    name: i18n('Web UI'),
-    id: 'ui',
-    description: i18n('The web interface of Hello World'),
-    type: 'ui',
+  const peer = sdk.createInterface(effects, {
+    name: i18n('TCP Interface'),
+    id: 'peer',
+    description: i18n(
+      'TCP interface for connecting other Reticulum nodes to this instance',
+    ),
+    type: 'p2p',
     masked: false,
     schemeOverride: null,
     username: null,
@@ -19,7 +24,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     query: {},
   })
 
-  const uiReceipt = await uiMultiOrigin.export([ui])
+  const peerReceipt = await peerMultiOrigin.export([peer])
 
-  return [uiReceipt]
+  return [peerReceipt]
 })
