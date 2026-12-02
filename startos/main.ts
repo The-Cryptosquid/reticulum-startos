@@ -6,7 +6,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting Reticulum daemon'))
 
   return sdk.Daemons.of(effects).addDaemon('primary', {
-    subcontainer: await sdk.SubContainer.of(
+    subcontainer: sdk.SubContainer.of(
       effects,
       { imageId: 'reticulum' },
       sdk.Mounts.of().mountVolume({
@@ -22,7 +22,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
       display: i18n('Reticulum Network'),
       fn: () =>
         sdk.healthCheck.checkPortListening(effects, tcpPort, {
-          successMessage: i18n('Reticulum is running and accepting connections'),
+          successMessage: i18n(
+            'Reticulum is running and accepting connections',
+          ),
           errorMessage: i18n('Reticulum TCP interface is not ready'),
         }),
     },

@@ -5,11 +5,10 @@ export const manifest = setupManifest({
   id: 'reticulum',
   title: 'Reticulum',
   license: 'Reticulum License',
-  packageRepo: 'https://github.com/start9labs/reticulum-startos',
+  packageRepo: 'https://github.com/The-Cryptosquid/reticulum-startos',
   upstreamRepo: 'https://github.com/markqvist/Reticulum',
   marketingUrl: 'https://reticulum.network/',
   donationUrl: null,
-  docsUrls: ['https://reticulum.network/manual/'],
   description: { short, long },
   volumes: ['main'],
   images: {
@@ -23,13 +22,4 @@ export const manifest = setupManifest({
       arch: ['x86_64', 'aarch64'],
     },
   },
-  alerts: {
-    install: null,
-    update: null,
-    uninstall: null,
-    restore: null,
-    start: null,
-    stop: null,
-  },
-  dependencies: {},
 })
