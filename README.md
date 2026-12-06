@@ -26,6 +26,7 @@ Reticulum is a cryptography-based networking stack for building local and wide-a
 - [Health Checks](#health-checks)
 - [Backups and Restore](#backups-and-restore)
 - [Limitations and Differences](#limitations-and-differences)
+- [Package Signing](#package-signing)
 - [Quick Reference for AI Consumers](#quick-reference-for-ai-consumers)
 
 ---
@@ -103,6 +104,10 @@ The whole `main` volume is backed up and restored, including the node identity. 
 1. **No configuration UI.** Interfaces and options are changed by editing `/data/reticulum/config` from a shell into the subcontainer (`start-cli package attach reticulum -n reticulum-sub`), then restarting the service.
 2. **AutoInterface is not a reliable way to reach LAN peers.** It multicasts on the service container's own network link rather than on the server's LAN interface; LAN peers should connect over the TCP Interface.
 3. **Downgrade is not possible.** Reticulum moves its storage to a database on first start of a newer release, and the package refuses migrations to older versions.
+
+## Package Signing
+
+Builds of this package that I publish on the Cryptosquid Registry are signed with my StartOS package signing key (Ed25519). The key, with a signature of it by my Cryptosquid GPG key and instructions to verify it, is at [The-Cryptosquid/The-Cryptosquid](https://github.com/The-Cryptosquid/The-Cryptosquid#startos-package-signing-key).
 
 ---
 
