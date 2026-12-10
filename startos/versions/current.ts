@@ -3,33 +3,28 @@ import { sdk } from '../sdk'
 import { configSubpath } from '../utils'
 
 export const current = VersionInfo.of({
-  version: '1.6.2:1',
+  version: '1.6.2:2',
   releaseNotes: {
     en_US: `Packaging update; Reticulum itself stays at 1.6.2.
 
 - Requires StartOS 0.4.3 or later
-- Port 4242 now accepts TCP only; it no longer opens UDP
-- Stopping the service no longer waits for a health check in progress`,
+- Fixes package commands that could hang until they timed out`,
     es_ES: `Actualización del paquete; Reticulum sigue en la versión 1.6.2.
 
 - Requiere StartOS 0.4.3 o posterior
-- El puerto 4242 ahora solo acepta TCP; ya no abre UDP
-- Detener el servicio ya no espera a que termine una comprobación de estado en curso`,
+- Corrige comandos del paquete que podían quedarse colgados hasta agotar su tiempo de espera`,
     de_DE: `Paketaktualisierung; Reticulum selbst bleibt bei 1.6.2.
 
 - Erfordert StartOS 0.4.3 oder neuer
-- Port 4242 nimmt nur noch TCP an und öffnet kein UDP mehr
-- Das Stoppen des Dienstes wartet nicht mehr auf eine laufende Zustandsprüfung`,
+- Behebt Paketbefehle, die bis zu ihrem Zeitlimit hängen bleiben konnten`,
     pl_PL: `Aktualizacja pakietu; sam Reticulum pozostaje w wersji 1.6.2.
 
 - Wymaga StartOS 0.4.3 lub nowszego
-- Port 4242 przyjmuje teraz tylko TCP i nie otwiera już UDP
-- Zatrzymanie usługi nie czeka już na trwające sprawdzanie stanu`,
+- Naprawia polecenia pakietu, które mogły zawiesić się aż do upływu limitu czasu`,
     fr_FR: `Mise à jour du paquet ; Reticulum reste en version 1.6.2.
 
 - Nécessite StartOS 0.4.3 ou version ultérieure
-- Le port 4242 n'accepte plus que le TCP et n'ouvre plus d'UDP
-- L'arrêt du service n'attend plus la fin d'une vérification d'état en cours`,
+- Corrige des commandes du paquet qui pouvaient rester bloquées jusqu'à leur délai d'expiration`,
   },
   migrations: {
     up: async ({ effects }) => {
