@@ -3,48 +3,33 @@ import { sdk } from '../sdk'
 import { configSubpath } from '../utils'
 
 export const current = VersionInfo.of({
-  version: '1.6.2:0',
+  version: '1.6.2:1',
   releaseNotes: {
-    en_US: `Updated Reticulum to 1.6.2.
+    en_US: `Packaging update; Reticulum itself stays at 1.6.2.
 
-- Network stamps are now fully enforced, and all stamp types share one format. The older stamp format is still accepted for now.
-- Repeated local announces are now throttled and deduplicated.
-- Faster Link packet handling.
-- Fixes a possible race condition when starting resource transfers.
+- Requires StartOS 0.4.3 or later
+- Port 4242 now accepts TCP only; it no longer opens UDP
+- Stopping the service no longer waits for a health check in progress`,
+    es_ES: `Actualización del paquete; Reticulum sigue en la versión 1.6.2.
 
-[Full release notes](https://github.com/markqvist/Reticulum/releases/tag/1.6.2)`,
-    es_ES: `Reticulum actualizado a 1.6.2.
+- Requiere StartOS 0.4.3 o posterior
+- El puerto 4242 ahora solo acepta TCP; ya no abre UDP
+- Detener el servicio ya no espera a que termine una comprobación de estado en curso`,
+    de_DE: `Paketaktualisierung; Reticulum selbst bleibt bei 1.6.2.
 
-- Los sellos de red (stamps) se exigen ahora por completo, y todos los tipos de sello comparten un mismo formato. Por ahora se sigue aceptando el formato antiguo.
-- Los anuncios locales repetidos se limitan y se deduplican.
-- Gestión más rápida de los paquetes de enlace (Link).
-- Corrige una posible condición de carrera al iniciar transferencias de recursos.
+- Erfordert StartOS 0.4.3 oder neuer
+- Port 4242 nimmt nur noch TCP an und öffnet kein UDP mehr
+- Das Stoppen des Dienstes wartet nicht mehr auf eine laufende Zustandsprüfung`,
+    pl_PL: `Aktualizacja pakietu; sam Reticulum pozostaje w wersji 1.6.2.
 
-[Notas de la versión completas](https://github.com/markqvist/Reticulum/releases/tag/1.6.2)`,
-    de_DE: `Reticulum auf 1.6.2 aktualisiert.
+- Wymaga StartOS 0.4.3 lub nowszego
+- Port 4242 przyjmuje teraz tylko TCP i nie otwiera już UDP
+- Zatrzymanie usługi nie czeka już na trwające sprawdzanie stanu`,
+    fr_FR: `Mise à jour du paquet ; Reticulum reste en version 1.6.2.
 
-- Netzwerk-Stamps werden jetzt vollständig durchgesetzt, und alle Stamp-Typen nutzen ein gemeinsames Format. Das ältere Format wird vorerst weiter akzeptiert.
-- Wiederholte lokale Announces werden jetzt gedrosselt und dedupliziert.
-- Schnellere Verarbeitung von Link-Paketen.
-- Behebt eine mögliche Race Condition beim Start von Ressourcenübertragungen.
-
-[Vollständige Versionshinweise](https://github.com/markqvist/Reticulum/releases/tag/1.6.2)`,
-    pl_PL: `Zaktualizowano Reticulum do wersji 1.6.2.
-
-- Znaczniki sieciowe (stamps) są teraz w pełni wymagane, a wszystkie ich typy korzystają ze wspólnego formatu. Starszy format jest na razie nadal akceptowany.
-- Powtarzające się lokalne ogłoszenia są teraz ograniczane i deduplikowane.
-- Szybsza obsługa pakietów połączeń (Link).
-- Naprawiono możliwy wyścig przy rozpoczynaniu transferów zasobów.
-
-[Pełne informacje o wydaniu](https://github.com/markqvist/Reticulum/releases/tag/1.6.2)`,
-    fr_FR: `Reticulum mis à jour vers la version 1.6.2.
-
-- Les tampons réseau (stamps) sont désormais pleinement exigés, et tous les types de tampons partagent un même format. L'ancien format reste accepté pour l'instant.
-- Les annonces locales répétées sont désormais limitées et dédupliquées.
-- Traitement plus rapide des paquets de liaison (Link).
-- Corrige une possible situation de concurrence au démarrage des transferts de ressources.
-
-[Notes de version complètes](https://github.com/markqvist/Reticulum/releases/tag/1.6.2)`,
+- Nécessite StartOS 0.4.3 ou version ultérieure
+- Le port 4242 n'accepte plus que le TCP et n'ouvre plus d'UDP
+- L'arrêt du service n'attend plus la fin d'une vérification d'état en cours`,
   },
   migrations: {
     up: async ({ effects }) => {
