@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Carries TCP services between StartOS servers over Reticulum.
+
+It runs beside rnsd and attaches to it as a shared-instance client, so it
+uses every link rnsd has (TCP peers, radios, other transport nodes).
+
+  rns-tunnel serve SPEC     forward what SPEC (JSON, or a JSON file) lists
+  rns-tunnel ident FILE     print FILE's identity hash and service address,
+                            creating the identity first if FILE does not exist
+
+A shared service ("export") is a Reticulum destination with an identity of its
+own, so its address never changes and reveals nothing about the server or the
+service. A client opens one Reticulum link per TCP connection, identifies on it
+with this server's node identity (a signature over the link ID, so it cannot be
+replayed), and the exporting side checks that identity before it connects to
+the service at all. Nothing reaches a service from an unidentified link.
+
+Wire protocol on each link, after it is established:
+  client -> identify(node identity)
+  server -> packet b"OK" once the identity is allowed and the service answered
+  both   -> TCP bytes as channel stream 0, EOF as the stream's end
+"""
+
+import json
+import os
+import socket
+import sys
+import threading
+import time
+
+import RNS
+
+APP = "startos"
+ASPECT = "service"
+STATUS_PORT = 4249
+# A link must identify, be authorised and reach the service within this time.
+AUTH_TIMEOUT = 20
+# How long a client waits for a path to a remote service, and for its answer.
+PATH_TIMEOUT = 30
+ANSWER_TIMEOUT = 45
+ANNOUNCE_EVERY = 30 * 60
+MAX_LINKS = 64
+CHUNK = 16 * 1024
+
+
+def log(msg):
+    print(f"rns-tunnel: {msg}", flush=True)
+
+
+def load_identity(path):
+    if os.path.isfile(path):
+        identity = RNS.Identity.from_file(path)
+        if identity is None:
+            raise SystemExit(f"rns-tunnel: {path} is not a Reticulum identity")
+        return identity
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    identity = RNS.Identity()
+    tmp = path + ".tmp"
+    identity.to_file(tmp)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    return identity
+
+
+def service_address(identity):
+    return RNS.Destination.hash(identity, APP, ASPECT).hex()
+
+
+class Pipe:
+    """Copies bytes both ways between a TCP socket and a link's channel.
+
+    Reticulum runs each ready callback in a thread of its own, so the callback
+    only wakes one reader thread, which drains the buffer in order. When both
+    directions have ended and everything sent has been acknowledged, the link
+    is torn down, so finished connections never pile up.
+    """
+
+    def __init__(self, link, sock, label):
+        self.link = link
+        self.sock = sock
+        self.label = label
+        self.closed = False
+        self.sent_eof = False
+        self.got_eof = False
+        self.lock = threading.Lock()
+        self.ready = threading.Event()
+        channel = link.get_channel()
+        self.channel = channel
+        # Created before anything is sent, so no stream data finds no reader.
+        self.reader = RNS.RawChannelReader(0, channel)
+        self.reader.add_ready_callback(lambda _n: self.ready.set())
+        self.writer = RNS.RawChannelWriter(0, channel)
+        link.set_link_closed_callback(lambda _l: self.close())
+        threading.Thread(target=self._to_sock, daemon=True).start()
+
+    def start(self):
+        """Start sending what the socket receives."""
+        threading.Thread(target=self._to_link, daemon=True).start()
+
+    def _to_sock(self):
+        try:
+            while not self.closed:
+                self.ready.wait(1)
+                self.ready.clear()
+                while not self.closed:
+                    data = self.reader.read(4 * CHUNK)
+                    if data is None:
+                        break  # nothing more yet
+                    if data:
+                        self.sock.sendall(data)
+                        continue
+                    # b"": the far side's stream ended and all of it was read
+                    self.sock.shutdown(socket.SHUT_WR)
+                    self.got_eof = True
+                    return self._maybe_done()
+        except OSError:
+            self.close()
+
+    def _to_link(self):
+        try:
+            while not self.closed:
+                data = self.sock.recv(CHUNK)
+                if not data:
+                    break
+                view = memoryview(data)
+                while view and not self.closed:
+                    if self.link.status != RNS.Link.ACTIVE:
+                        return self.close()
+                    if not self.channel.is_ready_to_send():
+                        time.sleep(0.01)
+                        continue
+                    sent = self.writer.write(bytes(view))
+                    view = view[sent:]
+            if not self.closed:
+                self.writer.close()  # the stream's end: the far side half-closes
+                self.sent_eof = True
+                self._maybe_done()
+        except OSError:
+            self.close()
+
+    def _maybe_done(self):
+        if not (self.sent_eof and self.got_eof):
+            return
+
+        def finish():
+            # Wait until the far side has acknowledged everything we sent,
+            # our end-of-stream included, before tearing the link down.
+            until = time.time() + 30
+            while self.channel._tx_ring and time.time() < until and not self.closed:
+                time.sleep(0.1)
+            self.close()
+
+        threading.Thread(target=finish, daemon=True).start()
+
+    def close(self):
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+        self.ready.set()
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        if self.link.status != RNS.Link.CLOSED:
+            self.link.teardown()
+
+
+class Export:
+    def __init__(self, spec, trusted):
+        self.identity = load_identity(spec["identity"])
+        self.host, port = spec["target"].rsplit(":", 1)
+        self.host = self.host.strip("[]")
+        self.port = int(port)
+        self.anyone = bool(spec.get("anyone"))
+        self.trusted = trusted
+        self.links = 0
+        self.dest = RNS.Destination(
+            self.identity, RNS.Destination.IN, RNS.Destination.SINGLE, APP, ASPECT
+        )
+        self.address = self.dest.hash.hex()
+        self.dest.set_link_established_callback(self._link)
+        self.dest.set_proof_strategy(RNS.Destination.PROVE_NONE)
+        log(f"serving {self.address} -> {spec['target']}"
+            f" ({'anyone' if self.anyone else 'trusted nodes only'})")
+
+    def announce(self):
+        self.dest.announce()
+
+    def allowed(self, identity):
+        if identity is None:
+            return False
+        return self.anyone or identity.hash.hex() in self.trusted
+
+    def _link(self, link):
+        if self.links >= MAX_LINKS:
+            link.teardown()
+            return
+        self.links += 1
+        state = {"done": False}
+
+        def finish():
+            if not state["done"]:
+                state["done"] = True
+                self.links -= 1
+
+        link.set_link_closed_callback(lambda _l: finish())
+
+        def identified(_link, identity):
+            if not self.allowed(identity):
+                log(f"{self.address}: refused {identity.hash.hex()} (not trusted)")
+                link.teardown()
+                return
+            threading.Thread(target=self._connect, args=(link, finish), daemon=True).start()
+
+        link.set_remote_identified_callback(identified)
+
+        def deadline():
+            time.sleep(AUTH_TIMEOUT)
+            if link.status == RNS.Link.ACTIVE and link.get_remote_identity() is None:
+                link.teardown()
+
+        threading.Thread(target=deadline, daemon=True).start()
+
+    def _connect(self, link, finish):
+        try:
+            sock = socket.create_connection((self.host, self.port), timeout=AUTH_TIMEOUT)
+            sock.settimeout(None)
+        except OSError as e:
+            log(f"{self.address}: service unreachable: {e}")
+            link.teardown()
+            return
+        pipe = Pipe(link, sock, self.address)
+        link.set_link_closed_callback(lambda _l: (pipe.close(), finish()))
+        RNS.Packet(link, b"OK").send()
+        pipe.start()
+
+
+class Import:
+    """A local port that reaches a service shared by another server."""
+
+    def __init__(self, spec, node):
+        self.address = spec["address"]
+        self.dest_hash = bytes.fromhex(self.address)
+        self.node = node
+        self.server = socket.create_server(
+            ("::", int(spec["port"])), family=socket.AF_INET6, dualstack_ipv6=True,
+            reuse_port=False,
+        )
+        log(f"port {spec['port']} -> remote service {self.address}")
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while True:
+            sock, _ = self.server.accept()
+            threading.Thread(target=self._handle, args=(sock,), daemon=True).start()
+
+    def _handle(self, sock):
+        try:
+            if not RNS.Transport.has_path(self.dest_hash):
+                RNS.Transport.request_path(self.dest_hash)
+                until = time.time() + PATH_TIMEOUT
+                while not RNS.Transport.has_path(self.dest_hash) and time.time() < until:
+                    time.sleep(0.1)
+            identity = RNS.Identity.recall(self.dest_hash)
+            if identity is None:
+                log(f"{self.address}: no route to this service")
+                return sock.close()
+            dest = RNS.Destination(
+                identity, RNS.Destination.OUT, RNS.Destination.SINGLE, APP, ASPECT
+            )
+            answered = threading.Event()
+            holder = {}
+
+            def established(link):
+                holder["pipe"] = Pipe(link, sock, self.address)
+                link.identify(self.node)
+
+            def packet(data, _packet):
+                if data == b"OK" and "pipe" in holder and not answered.is_set():
+                    answered.set()
+                    holder["pipe"].start()
+
+            link = RNS.Link(dest, established_callback=established)
+            link.set_packet_callback(packet)
+            if not answered.wait(ANSWER_TIMEOUT):
+                log(f"{self.address}: no answer (not trusted there, or the service is down)")
+                if "pipe" in holder:
+                    holder["pipe"].close()
+                else:
+                    link.teardown()
+                    sock.close()
+        except Exception as e:  # one failed connection must not stop the port
+            log(f"{self.address}: {e}")
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
+def serve(arg):
+    # The settings come as the argument itself, so that a change to them
+    # restarts this daemon alone (StartOS compares daemon commands).
+    if arg.lstrip().startswith("{"):
+        spec = json.loads(arg)
+    else:
+        with open(arg) as f:
+            spec = json.load(f)
+    RNS.Reticulum(configdir=spec["configdir"], require_shared_instance=True,
+                  loglevel=RNS.LOG_WARNING)
+    node = load_identity(spec["node"])
+    trusted = {h.lower() for h in spec.get("trusted", [])}
+    exports = [Export(e, trusted) for e in spec.get("exports", [])]
+    for i in spec.get("imports", []):
+        Import(i, node)
+    # Readiness for the health check: attached to rnsd, every port open.
+    status = socket.create_server(("127.0.0.1", STATUS_PORT))
+    threading.Thread(target=lambda: [status.accept()[0].close() for _ in iter(int, 1)],
+                     daemon=True).start()
+    log(f"ready as node {node.hash.hex()}")
+    while True:
+        for e in exports:
+            e.announce()
+        time.sleep(ANNOUNCE_EVERY)
+
+
+def main(argv):
+    if len(argv) == 3 and argv[1] == "serve":
+        return serve(argv[2])
+    if len(argv) == 3 and argv[1] == "ident":
+        identity = load_identity(argv[2])
+        print(json.dumps({"identity": identity.hash.hex(),
+                          "address": service_address(identity)}))
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

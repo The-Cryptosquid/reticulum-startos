@@ -28,3 +28,19 @@ Cross-check it against the wheel attached to the GitHub release
 (`gh release download <version> -R markqvist/Reticulum -p 'rns-*.whl'` and `sha256sum`). The
 PyPI filename can carry a build tag (`rns-1.6.1-0-py3-none-any.whl`) that the GitHub asset
 lacks; the bytes must still match.
+
+## Verifying
+
+`docker/rns-tunnel` and `docker/rns-config` use Reticulum's Python API directly (`RawChannelReader`
+and `RawChannelWriter`, `Link.identify`, `RNS.vendor.configobj`), so check them against the new
+release before it ships:
+
+1. Build the image, run two containers of it on one Docker network, and write each a config with
+   `rns-config`; the second peers with the first (`"peers":[{"host":"<first>","port":4242}]`).
+   Start `rnsd` in both through the image's entrypoint.
+2. In the first, serve a file over HTTP and share it: `rns-tunnel ident` on a new identity file,
+   then `rns-tunnel serve` with that identity as an export, trusting the second's node identity.
+3. In the second, import the address on a local port with `rns-tunnel serve`, fetch a few MB
+   through it, and compare checksums.
+4. Restart the first with an empty trust list: the fetch must fail, with a "refused" line in the
+   first's log and no request reaching the HTTP server.

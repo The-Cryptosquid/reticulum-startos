@@ -3,28 +3,43 @@ import { sdk } from '../sdk'
 import { configSubpath } from '../utils'
 
 export const current = VersionInfo.of({
-  version: '1.6.2:2',
+  version: '1.6.2:3',
   releaseNotes: {
-    en_US: `Packaging update; Reticulum itself stays at 1.6.2.
+    en_US: `Packaging update; Reticulum itself stays at 1.6.2. The package is now called Reticulum Network.
 
-- Requires StartOS 0.4.3 or later
-- Fixes package commands that could hang until they timed out`,
-    es_ES: `Actualización del paquete; Reticulum sigue en la versión 1.6.2.
+- Share any service with your other servers over Reticulum: an "Add Reticulum Address" button on every service's interface page, and a Remote Services action on the other server. Trusted servers only by default
+- New Peers and Interface Discovery actions to choose how this server connects to the Reticulum network
+- RRC Hub and Nomad Network can connect through it
+- Reticulum's own logo
+- Requires StartOS 0.4.3 or later`,
+    es_ES: `Actualización del paquete; Reticulum sigue en la versión 1.6.2. El paquete ahora se llama Red Reticulum.
 
-- Requiere StartOS 0.4.3 o posterior
-- Corrige comandos del paquete que podían quedarse colgados hasta agotar su tiempo de espera`,
-    de_DE: `Paketaktualisierung; Reticulum selbst bleibt bei 1.6.2.
+- Comparte cualquier servicio con tus otros servidores a través de Reticulum: un botón «Añadir dirección Reticulum» en la página de la interfaz de cada servicio, y una acción Servicios remotos en el otro servidor. Solo servidores de confianza de forma predeterminada
+- Nuevas acciones Pares y Descubrimiento de interfaces para elegir cómo se conecta este servidor a la red Reticulum
+- RRC Hub y Nomad Network pueden conectarse a través de él
+- El logotipo oficial de Reticulum
+- Requiere StartOS 0.4.3 o posterior`,
+    de_DE: `Paketaktualisierung; Reticulum selbst bleibt bei 1.6.2. Das Paket heißt jetzt Reticulum-Netzwerk.
 
-- Erfordert StartOS 0.4.3 oder neuer
-- Behebt Paketbefehle, die bis zu ihrem Zeitlimit hängen bleiben konnten`,
-    pl_PL: `Aktualizacja pakietu; sam Reticulum pozostaje w wersji 1.6.2.
+- Teile jeden Dienst über Reticulum mit deinen anderen Servern: eine Schaltfläche „Reticulum-Adresse hinzufügen“ auf der Schnittstellenseite jedes Dienstes und eine Aktion Entfernte Dienste auf dem anderen Server. Standardmäßig nur vertrauenswürdige Server
+- Neue Aktionen Peers und Schnittstellenerkennung, um festzulegen, wie sich dieser Server mit dem Reticulum-Netzwerk verbindet
+- RRC Hub und Nomad Network können sich darüber verbinden
+- Das offizielle Reticulum-Logo
+- Erfordert StartOS 0.4.3 oder neuer`,
+    pl_PL: `Aktualizacja pakietu; sam Reticulum pozostaje w wersji 1.6.2. Pakiet nazywa się teraz Sieć Reticulum.
 
-- Wymaga StartOS 0.4.3 lub nowszego
-- Naprawia polecenia pakietu, które mogły zawiesić się aż do upływu limitu czasu`,
-    fr_FR: `Mise à jour du paquet ; Reticulum reste en version 1.6.2.
+- Udostępniaj dowolną usługę innym swoim serwerom przez Reticulum: przycisk „Dodaj adres Reticulum” na stronie interfejsu każdej usługi i akcja Usługi zdalne na drugim serwerze. Domyślnie tylko zaufane serwery
+- Nowe akcje Węzły równorzędne i Wykrywanie interfejsów do wyboru, jak ten serwer łączy się z siecią Reticulum
+- RRC Hub i Nomad Network mogą łączyć się przez niego
+- Oficjalne logo Reticulum
+- Wymaga StartOS 0.4.3 lub nowszego`,
+    fr_FR: `Mise à jour du paquet ; Reticulum reste en version 1.6.2. Le paquet s’appelle désormais Réseau Reticulum.
 
-- Nécessite StartOS 0.4.3 ou version ultérieure
-- Corrige des commandes du paquet qui pouvaient rester bloquées jusqu'à leur délai d'expiration`,
+- Partagez n’importe quel service avec vos autres serveurs via Reticulum : un bouton « Ajouter une adresse Reticulum » sur la page d’interface de chaque service, et une action Services distants sur l’autre serveur. Serveurs de confiance uniquement par défaut
+- Nouvelles actions Pairs et Découverte d’interfaces pour choisir comment ce serveur se connecte au réseau Reticulum
+- RRC Hub et Nomad Network peuvent se connecter par son intermédiaire
+- Le logo officiel de Reticulum
+- Nécessite StartOS 0.4.3 ou version ultérieure`,
   },
   migrations: {
     up: async ({ effects }) => {

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Applies the package's peering settings to rnsd's config file.
+
+  rns-config CONFIG_FILE SETTINGS_JSON
+
+A missing file is first written with the package's defaults. After that,
+only what the package manages changes: the interfaces named "StartOS peer: …"
+(added, updated or removed to match "peers"), and interface discovery in the
+[reticulum] section. Every other section, key and comment stays as it was.
+It uses the ConfigObj that rnsd itself parses the file with.
+"""
+
+import json
+import os
+import sys
+
+from RNS.vendor.configobj import ConfigObj
+
+PREFIX = "StartOS peer: "
+DISCOVERY_KEYS = ("discover_interfaces", "autoconnect_discovered_interfaces")
+
+
+DEFAULT_CONFIG = """[reticulum]
+enable_transport = True
+share_instance = Yes
+
+[logging]
+loglevel = 4
+
+[interfaces]
+
+  [[AutoInterface]]
+    type = AutoInterface
+    enabled = Yes
+
+  [[TCP Server Interface]]
+    type = TCPServerInterface
+    interface_enabled = True
+    listen_ip = ::
+    prefer_ipv6 = Yes
+    listen_port = 4242
+"""
+
+
+def clean(text):
+    # Section names and values may not hold brackets or line breaks.
+    return "".join(ch for ch in str(text) if ch not in "[]\r\n").strip()
+
+
+def apply(path, settings):
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(DEFAULT_CONFIG)
+    config = ConfigObj(path, encoding="utf-8")
+    config.setdefault("reticulum", {})
+    config.setdefault("interfaces", {})
+    interfaces = config["interfaces"]
+
+    for name in [n for n in interfaces if n.startswith(PREFIX)]:
+        del interfaces[name]
+    for i, peer in enumerate(settings.get("peers", [])):
+        name = PREFIX + (clean(peer.get("name")) or f"{clean(peer['host'])}:{int(peer['port'])}")
+        if name in interfaces:
+            name = f"{name} ({i + 1})"
+        section = {
+            "type": "TCPClientInterface",
+            "enabled": "yes",
+            "target_host": clean(peer["host"]),
+            "target_port": str(int(peer["port"])),
+        }
+        if peer.get("bootstrapOnly"):
+            section["bootstrap_only"] = "yes"
+        if peer.get("networkName"):
+            section["network_name"] = clean(peer["networkName"])
+        if peer.get("passphrase"):
+            section["passphrase"] = clean(peer["passphrase"])
+        interfaces[name] = section
+
+    reticulum = config["reticulum"]
+    autoconnect = int(settings.get("autoconnect", 0))
+    if settings.get("discovery"):
+        reticulum["discover_interfaces"] = "yes"
+        if autoconnect > 0:
+            reticulum["autoconnect_discovered_interfaces"] = str(autoconnect)
+        elif "autoconnect_discovered_interfaces" in reticulum:
+            del reticulum["autoconnect_discovered_interfaces"]
+    else:
+        for key in DISCOVERY_KEYS:
+            if key in reticulum:
+                del reticulum[key]
+
+    tmp = path + ".tmp"
+    config.filename = tmp
+    config.write()
+    os.replace(tmp, path)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)
+    apply(sys.argv[1], json.loads(sys.argv[2]))

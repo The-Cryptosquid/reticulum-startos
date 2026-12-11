@@ -10,7 +10,15 @@ bare clone with no workspace, the full guide is at <https://docs.start9.com/pack
   sync-next workflows must say so, or they never run; restore that after copying them from the template.
 - There is no `tagAndRelease.yml` on purpose: this package is not published to a registry, and that
   workflow fails on every push without a `REFERENCE_REGISTRY`.
-- `docker_entrypoint.sh` writes `/data/reticulum/config` only when it is missing, so changing
-  its default config reaches new installs only. Existing installs need a migration in
-  `startos/versions/current.ts` that edits the file in place.
+- `rns-config` (the `peering` oneshot) writes `/data/reticulum/config` when it is missing, so
+  changing its `DEFAULT_CONFIG` reaches new installs only; existing installs need a migration in
+  `startos/versions/current.ts`. Keep `peering` a requirement of `primary`: `rnsd` started without
+  a config writes upstream's own defaults instead.
+- In `docker/rns-tunnel`, a shared service must never be reached before `allowed()` has accepted
+  the link's identified identity: connect to the target only from the remote-identified callback.
+  Reticulum delivers links before identification, so moving the connect earlier opens every
+  "trusted servers only" service to anyone who knows its address.
+- `rns-tunnel` sends with `RawChannelWriter` and `is_ready_to_send()`, not `Buffer`'s
+  `BufferedWriter`: the raw writer returns 0 while the channel is full, and `BufferedWriter` spins
+  on that.
 - `rnsd` takes its config directory as `--config`; there is no `--configdir`, and `rnsd` exits on an unknown argument.

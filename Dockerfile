@@ -17,6 +17,8 @@ RUN pip download --no-cache-dir --no-deps --only-binary :all: \
 ENV PYTHONUNBUFFERED=1
 
 COPY docker_entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+# rns-config writes rnsd's config; rns-tunnel carries services over Reticulum.
+COPY docker/rns-config docker/rns-tunnel /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/rns-config /usr/local/bin/rns-tunnel
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
