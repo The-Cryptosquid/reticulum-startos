@@ -4,6 +4,7 @@ import { interfaceDiscovery } from './interfaceDiscovery'
 import { nodeInfo } from './nodeInfo'
 import { peers } from './peers'
 import { remoteServices } from './remoteServices'
+import { remoteServicesStatus } from './remoteServicesStatus'
 import { removeAddress } from './removeAddress'
 import { setAccess } from './setAccess'
 import { sharedServices } from './sharedServices'
@@ -14,6 +15,7 @@ export const actions = sdk.Actions.of()
   .addAction(peers)
   .addAction(interfaceDiscovery)
   .addAction(remoteServices)
+  .addAction(remoteServicesStatus)
   .addAction(sharedServices)
   .addAction(trustedNodes)
   .addAction(addAddress)

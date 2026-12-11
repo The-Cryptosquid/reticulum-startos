@@ -21,4 +21,7 @@ bare clone with no workspace, the full guide is at <https://docs.start9.com/pack
 - `rns-tunnel` sends with `RawChannelWriter` and `is_ready_to_send()`, not `Buffer`'s
   `BufferedWriter`: the raw writer returns 0 while the channel is full, and `BufferedWriter` spins
   on that.
+- `rns-tunnel` is a shared-instance client, so `RNS.Transport.next_hop_interface()` and its
+  bitrate there describe only the local link to `rnsd`. Route checks must ask `rnsd`
+  (`get_next_hop_if_name`, `get_interface_stats`, `get_path_table`), as `route()` does.
 - `rnsd` takes its config directory as `--config`; there is no `--configdir`, and `rnsd` exits on an unknown argument.

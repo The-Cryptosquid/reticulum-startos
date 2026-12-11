@@ -7,6 +7,8 @@ uses every link rnsd has (TCP peers, radios, other transport nodes).
   rns-tunnel serve SPEC     forward what SPEC (JSON, or a JSON file) lists
   rns-tunnel ident FILE     print FILE's identity hash and service address,
                             creating the identity first if FILE does not exist
+  rns-tunnel status SPEC    for each remote service in SPEC, print whether it
+                            can be reached, and how fast the route is (JSON)
 
 A shared service ("export") is a Reticulum destination with an identity of its
 own, so its address never changes and reveals nothing about the server or the
@@ -41,6 +43,12 @@ ANSWER_TIMEOUT = 45
 ANNOUNCE_EVERY = 30 * 60
 MAX_LINKS = 64
 CHUNK = 16 * 1024
+# Below this first-link speed (bit/s) a route is radio-speed: LoRa, packet radio.
+RADIO_BITRATE = 64_000
+# Above this round trip (seconds) a route is slow, wherever the slow part is.
+SLOW_RTT = 2.5
+STATUS_PATH_TIMEOUT = 15
+STATUS_LINK_TIMEOUT = 30
 
 
 def log(msg):
@@ -64,6 +72,50 @@ def load_identity(path):
 
 def service_address(identity):
     return RNS.Destination.hash(identity, APP, ASPECT).hex()
+
+
+def route(dest_hash):
+    """What rnsd knows of the way to a destination: hops, and its first link.
+
+    This process reaches the network through rnsd, so its own view of the
+    first hop is only its local link to rnsd; rnsd answers for the real one.
+    """
+    reticulum = RNS.Reticulum.get_instance()
+    hops = None
+    for entry in reticulum.get_path_table() or []:
+        if entry.get("hash") == dest_hash:
+            hops = entry.get("hops")
+            break
+    name = reticulum.get_next_hop_if_name(dest_hash)
+    bitrate = None
+    stats = reticulum.get_interface_stats() or {}
+    for interface in stats.get("interfaces", []):
+        if interface.get("name") == name:
+            bitrate = interface.get("bitrate")
+            break
+    return {"hops": hops, "interface": name, "bitrate": bitrate}
+
+
+def speed(bitrate, rtt):
+    """radio: a radio-speed first link; slow: a slow round trip; fast: neither."""
+    if bitrate is not None and bitrate < RADIO_BITRATE:
+        return "radio"
+    if rtt is not None and rtt > SLOW_RTT:
+        return "slow"
+    return "fast"
+
+
+def describe(info, rtt):
+    parts = []
+    if info.get("hops") is not None:
+        parts.append(f"{info['hops']} hop(s)")
+    if info.get("interface"):
+        rate = info.get("bitrate")
+        parts.append(f"first link {info['interface']}"
+                     + (f" ~{rate / 1000:g} kbit/s" if rate else ""))
+    if rtt is not None:
+        parts.append(f"round trip {rtt:.1f} s")
+    return ", ".join(parts)
 
 
 class Pipe:
@@ -243,6 +295,7 @@ class Import:
         self.address = spec["address"]
         self.dest_hash = bytes.fromhex(self.address)
         self.node = node
+        self.speed = None
         self.server = socket.create_server(
             ("::", int(spec["port"])), family=socket.AF_INET6, dualstack_ipv6=True,
             reuse_port=False,
@@ -254,6 +307,25 @@ class Import:
         while True:
             sock, _ = self.server.accept()
             threading.Thread(target=self._handle, args=(sock,), daemon=True).start()
+
+    def _check_speed(self, link):
+        """Logs, once per change, when the route is too slow for web pages."""
+        try:
+            info = route(self.dest_hash)
+            now = speed(info["bitrate"], link.rtt)
+        except Exception:
+            return
+        if now == self.speed:
+            return
+        self.speed = now
+        detail = describe(info, link.rtt)
+        if now == "radio":
+            log(f"{self.address}: radio-speed route ({detail}): only small text "
+                "services are usable; web pages are too slow")
+        elif now == "slow":
+            log(f"{self.address}: slow route ({detail}): web pages may be very slow")
+        else:
+            log(f"{self.address}: route is fast enough for web pages ({detail})")
 
     def _handle(self, sock):
         try:
@@ -275,6 +347,7 @@ class Import:
             def established(link):
                 holder["pipe"] = Pipe(link, sock, self.address)
                 link.identify(self.node)
+                threading.Thread(target=self._check_speed, args=(link,), daemon=True).start()
 
             def packet(data, _packet):
                 if data == b"OK" and "pipe" in holder and not answered.is_set():
@@ -324,9 +397,57 @@ def serve(arg):
         time.sleep(ANNOUNCE_EVERY)
 
 
+def status(arg):
+    """Checks every remote service now: finds a path, opens and closes a link."""
+    spec = json.loads(arg)
+    RNS.Reticulum(configdir=spec["configdir"], require_shared_instance=True,
+                  loglevel=RNS.LOG_CRITICAL)
+    results = {}
+
+    def check(address):
+        dest_hash = bytes.fromhex(address)
+        out = {"address": address, "reachable": False}
+        results[address] = out
+        if not RNS.Transport.has_path(dest_hash):
+            RNS.Transport.request_path(dest_hash)
+            until = time.time() + STATUS_PATH_TIMEOUT
+            while not RNS.Transport.has_path(dest_hash) and time.time() < until:
+                time.sleep(0.1)
+        identity = RNS.Identity.recall(dest_hash)
+        if not RNS.Transport.has_path(dest_hash) or identity is None:
+            out["detail"] = "no path found"
+            return
+        info = route(dest_hash)
+        out.update(info)
+        done = threading.Event()
+        dest = RNS.Destination(identity, RNS.Destination.OUT, RNS.Destination.SINGLE, APP, ASPECT)
+        link = RNS.Link(dest, established_callback=lambda _l: done.set(),
+                        closed_callback=lambda _l: done.set())
+        done.wait(STATUS_LINK_TIMEOUT)
+        rtt = link.rtt if link.status == RNS.Link.ACTIVE else None
+        if link.status != RNS.Link.CLOSED:
+            link.teardown()
+        out["reachable"] = rtt is not None
+        out["rtt"] = rtt
+        out["speed"] = speed(info["bitrate"], rtt) if rtt is not None else None
+        out["detail"] = describe(info, rtt) if rtt is not None else (
+            "path known, but the service did not answer")
+
+    threads = [threading.Thread(target=check, args=(a,), daemon=True)
+               for a in spec.get("addresses", [])]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(STATUS_PATH_TIMEOUT + STATUS_LINK_TIMEOUT + 5)
+    print(json.dumps(list(results.values())))
+    return 0
+
+
 def main(argv):
     if len(argv) == 3 and argv[1] == "serve":
         return serve(argv[2])
+    if len(argv) == 3 and argv[1] == "status":
+        return status(argv[2])
     if len(argv) == 3 and argv[1] == "ident":
         identity = load_identity(argv[2])
         print(json.dumps({"identity": identity.hash.hex(),

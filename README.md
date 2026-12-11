@@ -42,19 +42,19 @@ Upstream: <https://github.com/markqvist/Reticulum>.
 
 The image is built from the local `Dockerfile`: the `rns` wheel from PyPI, verified against a pinned sha256, installed on `python:3.11-slim`, plus two scripts from `docker/`.
 
-| Property      | Value                                                                                                                                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Image         | Built from local `Dockerfile` (`python:3.11-slim` + `rns` + `docker/rns-config` + `docker/rns-tunnel`)                                                                                                 |
-| Architectures | x86_64, aarch64                                                                                                                                                                                        |
-| Subcontainers | `peering` (oneshot: `rns-config`), `reticulum-sub` (`rnsd`), `tunnel` (`rns-tunnel serve`, only while a service is shared or a remote service is added)                                                 |
-| Entrypoint    | `/usr/local/bin/entrypoint.sh` waits for IPv6 duplicate address detection, then `exec`s `rnsd --config /data/reticulum`, logging to stdout                                                             |
+| Property      | Value                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Image         | Built from local `Dockerfile` (`python:3.11-slim` + `rns` + `docker/rns-config` + `docker/rns-tunnel`)                                                  |
+| Architectures | x86_64, aarch64                                                                                                                                         |
+| Subcontainers | `peering` (oneshot: `rns-config`), `reticulum-sub` (`rnsd`), `tunnel` (`rns-tunnel serve`, only while a service is shared or a remote service is added) |
+| Entrypoint    | `/usr/local/bin/entrypoint.sh` waits for IPv6 duplicate address detection, then `exec`s `rnsd --config /data/reticulum`, logging to stdout              |
 
 All three run in the service's one container, so they share its network: `rns-tunnel` attaches to `rnsd` as a shared-instance client (`require_shared_instance=True`; it never starts a Reticulum instance of its own) and uses every link `rnsd` has.
 
 ## Volume and Data Layout
 
-| Volume | Mount Point | Purpose                                                                                                                                                                                 |
-| ------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Volume | Mount Point | Purpose                                                                                                                                                                                                                  |
+| ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `main` | `/data`     | `reticulum/`: `rnsd`'s `config`, its transport identity and `storage/`. `tunnel/`: `node.id` (this server's node identity) and `exports/<n>.id` (one identity per shared service). `store.json`: the package's settings. |
 
 ## File Models
@@ -75,10 +75,10 @@ None. RRC Hub and Nomad Network can depend on this package (optional, while thei
 
 ## Network Access and Interfaces
 
-| Interface                   | ID              | Type          | Port               | Purpose                                                                       |
-| --------------------------- | --------------- | ------------- | ------------------ | ----------------------------------------------------------------------------- |
-| TCP Interface               | `peer`          | `p2p`         | 4242               | Peers and Reticulum apps connect here with a `TCPClientInterface`             |
-| _one per remote service_    | `remote-<port>` | `ui` or `api` | 20000 and up       | A service another server shares, reached through Reticulum (see below)        |
+| Interface                | ID              | Type          | Port         | Purpose                                                                |
+| ------------------------ | --------------- | ------------- | ------------ | ---------------------------------------------------------------------- |
+| TCP Interface            | `peer`          | `p2p`         | 4242         | Peers and Reticulum apps connect here with a `TCPClientInterface`      |
+| _one per remote service_ | `remote-<port>` | `ui` or `api` | 20000 and up | A service another server shares, reached through Reticulum (see below) |
 
 `peer` (host `peer-multi`) binds TCP 4242 with no TLS and no proxy. A remote service of kind "Web page" binds as `http`, so StartOS serves it over HTTPS like any web interface; kind "Other" is raw TCP. Each remote keeps its port, and so its addresses here, for as long as it is listed.
 
@@ -91,7 +91,8 @@ The package registers the `url-v0` plugin: every service interface on the server
 - **Access.** The sharing side checks that identity before it connects to the service at all; an unidentified or refused link never reaches the service. "Trusted servers only" (the default) accepts the identities in Trusted Nodes; "Anyone" accepts any identified node. The StartOS dashboard can only be "Trusted servers only", and the package's own interfaces cannot be shared.
 - **Forwarding.** After the identity is allowed and the service answers, the sharing side sends `OK` on the link; then TCP bytes flow both ways as channel stream 0, and the end of a stream half-closes the TCP connection. The forwarder reaches the service at its StartOS bridge address, plain or HTTPS ("Use HTTPS").
 - **Discovery.** Each shared address is announced when the tunnel starts and every 30 minutes, with no app data. The connecting side requests a path when it has none, and waits up to 30 seconds.
-- **Speed.** It is as fast as the links between the servers: a few MB/s over TCP or I2P links, and too slow for web pages over LoRa or packet radio.
+- **Speed.** It is as fast as the links between the servers: a few MB/s over TCP or I2P links, and too slow for web pages over LoRa or packet radio. Add Reticulum Address says so in its warning and its result.
+- **Route checks.** `rns-tunnel status` (the **Remote Services Status** action, in a temporary subcontainer attached to the running `rnsd`) checks each remote service: it requests a path if there is none (15 s), asks `rnsd` for the hop count and the first link's interface and bitrate (the tunnel's own view of the first hop is only its local link to `rnsd`), and opens a short test link (30 s) to measure the round trip. The verdict is `radio` when the first link is under 64 kbit/s, `slow` when the round trip is over 2.5 s, otherwise `fast`: an estimate, since Reticulum reports only the first link's speed and a slow link further along shows only in the round trip. The tunnel makes the same check on every connection it opens and logs when a remote service's verdict changes.
 
 ## Installation and First-Run Flow
 
@@ -99,17 +100,18 @@ No setup is required. On first start `rns-config` creates `/data/reticulum/confi
 
 ## Actions
 
-| Action                     | Where                       | What it does                                                                                                                                           |
-| -------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Node Info                  | Network                     | Shows the node identity hash that other servers add to Trusted Nodes                                                                                   |
-| Peers                      | Network                     | TCP peers (`TCPClientInterface`), each optionally `bootstrap_only` and with a network name and passphrase (IFAC). Restarts `rnsd`                      |
-| Interface Discovery        | Network                     | Opt-in: `discover_interfaces`, and how many discovered interfaces to keep connected (0–3, default 2). Restarts `rnsd`                                  |
-| Remote Services            | Services                    | Services of other servers: name, address, kind. Each gets an interface here. Restarts only the tunnel                                                  |
-| Shared Services            | Services                    | Lists every shared service, its address and access; "Paused" while its interface is unavailable                                                         |
-| Trusted Nodes              | Services                    | Node identities (one per line, optional name) allowed on "Trusted servers only" addresses. Restarts only the tunnel                                    |
-| Add Reticulum Address      | Any service interface page  | Shares that interface: who can reach it, and HTTPS where the binding offers it. Creates the address's identity at once, even while the service is stopped |
-| Remove Reticulum Address   | The address, on that page   | Stops sharing it; the identity is kept                                                                                                                 |
-| Change Access              | The address, on that page   | Trusted servers only, or anyone                                                                                                                        |
+| Action                   | Where                      | What it does                                                                                                                                                                                                          |
+| ------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node Info                | Network                    | Shows the node identity hash that other servers add to Trusted Nodes                                                                                                                                                  |
+| Peers                    | Network                    | TCP peers (`TCPClientInterface`), each optionally `bootstrap_only` and with a network name and passphrase (IFAC). Restarts `rnsd`                                                                                     |
+| Interface Discovery      | Network                    | Opt-in: `discover_interfaces`, and how many discovered interfaces to keep connected (0–3, default 2). Restarts `rnsd`                                                                                                 |
+| Remote Services          | Services                   | Services of other servers: name, address, kind. Each gets an interface here. Restarts only the tunnel                                                                                                                 |
+| Remote Services Status   | Services                   | Running only. Checks each remote service now: reachable or not, hops, first link and its speed, round trip, and whether that suits web pages (see [route checks](#sharing-services-between-servers))                  |
+| Shared Services          | Services                   | Lists every shared service, its address and access; "Paused" while its interface is unavailable                                                                                                                       |
+| Trusted Nodes            | Services                   | Node identities (one per line, optional name) allowed on "Trusted servers only" addresses. Restarts only the tunnel                                                                                                   |
+| Add Reticulum Address    | Any service interface page | Warns that web pages need internet or I2P links, not radio. Shares that interface: who can reach it, and HTTPS where the binding offers it. Creates the address's identity at once, even while the service is stopped |
+| Remove Reticulum Address | The address, on that page  | Stops sharing it; the identity is kept                                                                                                                                                                                |
+| Change Access            | The address, on that page  | Trusted servers only, or anyone                                                                                                                                                                                       |
 
 A service can only manage its own addresses: the plugin actions refuse a caller other than the interface's package or the user.
 
@@ -119,12 +121,12 @@ None.
 
 ## Health Checks
 
-| Check                       | Method                                   | Success message                                                                     |
-| --------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------- |
-| Reticulum Network           | Port 4242 in `LISTEN` state              | "Reticulum is running and accepting connections"                                    |
-| Shared and remote services  | `rns-tunnel`'s status port 4249 (loopback) | "N shared, M remote service(s) connected through Reticulum" (only while there are some) |
+| Check                      | Method                                     | Success message                                                                         |
+| -------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Reticulum Network          | Port 4242 in `LISTEN` state                | "Reticulum is running and accepting connections"                                        |
+| Shared and remote services | `rns-tunnel`'s status port 4249 (loopback) | "N shared, M remote service(s) connected through Reticulum" (only while there are some) |
 
-The tunnel opens its status port once it is attached to `rnsd` and every remote port is open. Its log lines start with `rns-tunnel:`: each shared address and its target, each remote port, every refused identity, and "no route to this service" when a path request found nothing.
+The tunnel opens its status port once it is attached to `rnsd` and every remote port is open. Its log lines start with `rns-tunnel:`: each shared address and its target, each remote port, every refused identity, "no route to this service" when a path request found nothing, and a line whenever a remote service's route changes between radio-speed, slow and fast.
 
 ## Backups and Restore
 
@@ -162,7 +164,15 @@ interfaces:
   peer: { host: peer-multi, type: p2p, port: 4242 }
   remote-<port>: { type: ui|api, port: 20000+, one per remote service }
 actions:
-  [node-info, peers, interface-discovery, remote-services, shared-services, trusted-nodes]
+  [
+    node-info,
+    peers,
+    interface-discovery,
+    remote-services,
+    remote-services-status,
+    shared-services,
+    trusted-nodes,
+  ]
 plugin_actions: [add-address, remove-address, set-access]
 tasks: []
 health_checks:

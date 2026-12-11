@@ -44,3 +44,7 @@ release before it ships:
    through it, and compare checksums.
 4. Restart the first with an empty trust list: the fetch must fail, with a "refused" line in the
    first's log and no request reaching the HTTP server.
+5. Check the route verdict: `rns-tunnel status '{"configdir":"/data/reticulum","addresses":["<address>"]}'`
+   in the second says `fast`. Then link the two over a `UDPInterface` with `bitrate = 1200` (and
+   the TCP peer disabled) instead: it must say `radio`, and the importer's log must warn once.
+   Don't set `bitrate` on a TCP interface for this: in rns 1.6.2 that interface fails on every packet.

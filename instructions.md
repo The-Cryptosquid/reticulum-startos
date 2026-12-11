@@ -47,10 +47,12 @@ Both servers need Reticulum Network, connected to each other through Reticulum: 
 
 Choose **Anyone on the Reticulum network** only for a service built to face the public, never for an admin page: then any Reticulum node that learns the address can reach it. The StartOS dashboard can only be shared with trusted servers.
 
+On the server that uses remote services, **Remote Services Status** checks each one: whether it can be reached right now, and whether the way there is fast enough for web pages.
+
 **Shared Services** lists everything you share and who can reach it. To stop sharing, remove the address on the service's interface page; added again later, it gets the same address back.
 
 ## Using Reticulum
 
 Once peers are connected, your node forwards announces, path requests and traffic between them. There is nothing to manage day to day.
 
-Shared services are as fast as the Reticulum links between the servers. Over internet or I2P links, web pages work well. Over LoRa or packet radio, links carry a few kilobits per second: fine for Reticulum's own apps, too slow for web pages.
+Shared services are as fast as the Reticulum links between the servers. Over internet or I2P links, web pages work well. Over LoRa or packet radio, links carry a few kilobits per second: fine for Reticulum's own apps and small text services, too slow for web pages. A service that loaded fine yesterday can be slow today if the internet link went down and Reticulum is using radio instead: **Remote Services Status** tells you which.

@@ -11,7 +11,7 @@ const inputSpec = InputSpec.of({
       {
         name: i18n('Remote services'),
         description: i18n(
-          'Services other servers share over Reticulum. Each one appears as an interface of Reticulum Network, opened like any other service on this server.',
+          'Services other servers share over Reticulum. Each one appears as an interface of Reticulum Network, opened like any other service on this server. Remote Services Status shows whether each can be reached, and how fast.',
         ),
         default: [],
       },

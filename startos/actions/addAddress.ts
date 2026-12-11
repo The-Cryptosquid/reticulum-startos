@@ -21,6 +21,12 @@ type UrlPluginMetadata = {
   internalPort: number
 }
 
+/** What the address can carry depends on the links between the servers. */
+const speedNote = () =>
+  i18n(
+    'Works over internet and I2P links. Over LoRa or packet radio, only small text services are usable; web pages are too slow.',
+  )
+
 const accessDescription = () =>
   i18n(
     'Trusted servers only: just the servers listed in Trusted Nodes. Anyone: every Reticulum node that knows the address. Choose Anyone only for a service built to face the public, never for an admin page.',
@@ -65,7 +71,7 @@ export const addAddress = sdk.Action.withInput(
     description: i18n(
       'Make this interface reachable by other servers over Reticulum',
     ),
-    warning: null,
+    warning: speedNote(),
     allowedStatuses: 'any',
     group: null,
     visibility: 'hidden',
@@ -146,20 +152,21 @@ export const addAddress = sdk.Action.withInput(
 
     const noNodes =
       access === 'trusted' && defined(store?.trustedNodes).length === 0
+    const next = noNodes
+      ? i18n(
+          'The address is ready, but no server can use it yet: add the servers that may reach it in Reticulum Network’s Trusted Nodes action. On the other server, add this address with its Remote Services action.',
+        )
+      : access === 'anyone'
+        ? i18n(
+            'Every Reticulum node that knows this address can now reach this interface. Make sure it has its own login. On the other server, add this address with its Remote Services action.',
+          )
+        : i18n(
+            'Your trusted servers can now reach this interface. On the other server, add this address with its Remote Services action.',
+          )
     return {
       version: '1',
       title: i18n('Reticulum Address Added'),
-      message: noNodes
-        ? i18n(
-            'The address is ready, but no server can use it yet: add the servers that may reach it in Reticulum Network’s Trusted Nodes action. On the other server, add this address with its Remote Services action.',
-          )
-        : access === 'anyone'
-          ? i18n(
-              'Every Reticulum node that knows this address can now reach this interface. Make sure it has its own login. On the other server, add this address with its Remote Services action.',
-            )
-          : i18n(
-              'Your trusted servers can now reach this interface. On the other server, add this address with its Remote Services action.',
-            ),
+      message: `${next} ${speedNote()}`,
       result: {
         type: 'single',
         value: address,

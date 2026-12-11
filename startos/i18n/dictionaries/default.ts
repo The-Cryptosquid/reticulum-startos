@@ -56,7 +56,7 @@ const dict = {
   'Only if the peer uses a network passphrase. Leave empty otherwise.': 47,
   'Choose the Reticulum nodes this server connects to. Reticulum restarts to apply changes.': 48,
   'Remote services': 49,
-  'Services other servers share over Reticulum. Each one appears as an interface of Reticulum Network, opened like any other service on this server.': 50,
+  'Services other servers share over Reticulum. Each one appears as an interface of Reticulum Network, opened like any other service on this server. Remote Services Status shows whether each can be reached, and how fast.': 50,
   'What to call it here, such as "Alice’s Nextcloud"': 51,
   'Reticulum address': 52,
   'The 32-character address shown on the service’s interface page on the other server': 53,
@@ -88,6 +88,17 @@ const dict = {
   'Shared and remote services': 79,
   '${shared} shared, ${remote} remote service(s) connected through Reticulum': 80,
   'The service tunnel is not running': 81,
+
+  // 1.6.2:4: route speed
+  'Remote Services Status': 82,
+  'Check each remote service now: whether it can be reached, and whether the way there is fast enough for web pages': 83,
+  'No remote services yet. Add one with the Remote Services action.': 84,
+  'Not reachable right now': 85,
+  'Reachable over a radio-speed link: only small text services are usable; web pages are too slow': 86,
+  'Reachable over a slow route: web pages may be very slow': 87,
+  'Reachable, fast enough for web pages': 88,
+  'An estimate from this moment: Reticulum reports the speed of the first link, and the round trip reveals a slow link further along. Routes change when links come and go.': 89,
+  'Works over internet and I2P links. Over LoRa or packet radio, only small text services are usable; web pages are too slow.': 90,
 } as const
 
 /**
