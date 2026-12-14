@@ -8,8 +8,9 @@ bare clone with no workspace, the full guide is at <https://docs.start9.com/pack
 
 - The default branch is `update/040`; there is no `master`. The `branches:` lists in the build and
   sync-next workflows must say so, or they never run; restore that after copying them from the template.
-- There is no `tagAndRelease.yml` on purpose: this package is not published to a registry, and that
-  workflow fails on every push without a `REFERENCE_REGISTRY`.
+- There is no `tagAndRelease.yml` on purpose: releases are made by `startos-publish` (the
+  Cryptosquid Registry, from the sideload-tested build), as for the other packages, and that
+  workflow fails on every push without a `REFERENCE_REGISTRY`. Published since 1.6.2:4.
 - `rns-config` (the `peering` oneshot) writes `/data/reticulum/config` when it is missing, so
   changing its `DEFAULT_CONFIG` reaches new installs only; existing installs need a migration in
   `startos/versions/current.ts`. Keep `peering` a requirement of `primary`: `rnsd` started without
